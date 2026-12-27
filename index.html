@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard Data Center (Simulasi)</title>
+<meta name="claude:search" content="Dashboard simulasi operasional data center berbahasa Indonesia: kapasitas daya, pendinginan dengan heatmap, BMS, beban IT, alarm, dan perhitungan PUE. Pengguna mengubah skenario dan melihat dampaknya. Semua data ilustrasi.">
+<style>
+:root{color-scheme:light;--page:#f5f5f4;--surface:#fff;--ink:#191919;--ink2:#666;--line:#e3e3e1;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--good:#0a8a1f;--warn:#b57a00;--crit:#d32f2f;--cold:#2a78d6;--mid:#d9d8d4;--hot:#d83b3b}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])){color-scheme:dark;--page:#111;--surface:#1b1b1b;--ink:#efefef;--ink2:#a0a0a0;--line:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--good:#2fbf46;--warn:#e6a817;--crit:#ff6b6b;--cold:#3a87e0;--mid:#4a4a48;--hot:#e05252}}
+:root[data-theme="dark"]{color-scheme:dark;--page:#111;--surface:#1b1b1b;--ink:#efefef;--ink2:#a0a0a0;--line:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--good:#2fbf46;--warn:#e6a817;--crit:#ff6b6b;--cold:#3a87e0;--mid:#4a4a48;--hot:#e05252}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header,main{max-width:1180px;margin:0 auto;padding:12px 16px}
+h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 8px}
+.tag{display:inline-block;border:1px solid var(--warn);color:var(--warn);border-radius:4px;padding:1px 6px;font-size:12px;margin-left:8px;vertical-align:middle}
+.muted{color:var(--ink2);font-size:12px}
+nav{display:flex;gap:4px;overflow-x:auto;margin-top:10px;border-bottom:1px solid var(--line)}
+nav a{padding:8px 12px;color:var(--ink2);text-decoration:none;white-space:nowrap;border-bottom:2px solid transparent}
+nav a.on{color:var(--ink);border-color:var(--s1);font-weight:600}
+.bar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:12px}
+.bar label{display:flex;gap:6px;align-items:center}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-bottom:12px}
+.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0;margin-bottom:12px}
+.grid>.card,.tiles>.card{margin:0}
+.big{font-size:28px;font-weight:650}
+.meter{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:4px 0 10px}
+.meter i{display:block;height:100%;border-radius:4px;background:var(--s1)}
+.row{display:flex;justify-content:space-between;gap:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--ink2);font-weight:500}
+.scroll{overflow:auto;max-height:420px}
+.ok{color:var(--good)}.wa{color:var(--warn)}.cr{color:var(--crit)}
+button,select,input{font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+button{cursor:pointer}button:hover{border-color:var(--s1)}
+input[type=number]{width:110px}
+canvas{width:100%;min-width:640px;display:block;border-radius:6px}
+.racks{display:grid;grid-template-columns:28px repeat(8,minmax(52px,1fr));gap:2px;overflow-x:auto}
+.racks div{padding:6px 2px;text-align:center;border-radius:4px;font-size:12px}
+.cell{border:1px solid var(--line);position:relative}
+.cell b{display:block}
+.cell s{position:absolute;left:0;bottom:0;height:4px;background:var(--s1)}
+.stack{display:flex;height:22px;gap:2px;margin:6px 0}
+.stack i{display:block;border-radius:3px;min-width:3px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+#tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:12px;display:none;z-index:9;box-shadow:0 2px 8px #0003}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+<h1>Dashboard Data Center <span class="tag">SIMULASI · data ilustrasi</span></h1>
+<div class="muted">1 data hall, 32 rack, 4 CRAH. Semua angka operasional berasal dari model sederhana, bukan telemetri atau CFD.</div>
+<nav id="nav"></nav>
+</header>
+<main>
+<div class="bar">
+<label>Beban IT <input type="range" id="load" min="50" max="130" value="100"><output id="loadO"></output></label>
+<label>Supply air <input type="range" id="sup" min="16" max="26" step="0.5" value="20"><output id="supO"></output></label>
+<label>Suhu luar <input type="range" id="amb" min="24" max="36" value="31"><output id="ambO"></output></label>
+<label><input type="checkbox" id="cont" checked> Aisle containment</label>
+<label><input type="checkbox" id="feedA"> Feed A padam</label>
+<label><input type="checkbox" id="leak"> Kebocoran air</label>
+<button id="reset">Reset</button>
+</div>
+
+<section data-v="ringkasan">
+<div class="tiles" id="kpi"></div>
+<div class="grid"><div class="card"><h2>PUE 24 jam (model)</h2><div id="trend0"></div></div><div class="card"><h2>Alarm teratas</h2><div id="topAlarm"></div></div></div>
+</section>
+
+<section data-v="power" hidden>
+<div class="grid" id="chain"></div>
+<div class="card"><h2>Grid kapasitas rack (kW terpakai / kapasitas 10 kW)</h2><div class="racks" id="pgrid"></div></div>
+</section>
+
+<section data-v="cooling" hidden>
+<div class="card"><h2>Heatmap suhu lantai (simulasi)</h2>
+<div style="overflow-x:auto"><canvas id="heat" width="1000" height="520" aria-label="Heatmap suhu data hall"></canvas></div>
+<div class="row muted"><span>18 °C</span><span style="flex:1;height:10px;margin:4px 6px;border-radius:4px;background:linear-gradient(90deg,var(--cold),var(--mid) 45%,var(--hot))"></span><span>≥32 °C</span></div>
+<div class="muted">Angka di rack = suhu inlet. Netral ≈ 24 °C. Rentang rekomendasi ASHRAE: 18–27 °C (<a href="https://www.techtarget.com/searchdatacenter/tip/Data-center-temperature-and-humidity-guidelines">sumber sekunder, TechTarget</a>). Klik unit CRAH untuk mematikan/menyalakan.</div></div>
+<div class="tiles" id="coolKpi"></div>
+</section>
+
+<section data-v="bms" hidden>
+<div class="card"><h2>Titik monitoring &amp; kontrol</h2><div class="scroll"><table><thead><tr><th>Sistem</th><th>Titik</th><th>Nilai</th><th>Status</th><th>Kontrol</th></tr></thead><tbody id="bmsT"></tbody></table></div></div>
+</section>
+
+<section data-v="itload" hidden>
+<div class="grid">
+<div class="card"><h2>Penempatan beban baru</h2>
+<label>kW tambahan <input type="number" id="newKw" value="3" min="0.5" max="10" step="0.5"></label> <button id="place">Tempatkan di rack terbaik</button>
+<div id="placeOut" class="muted" style="margin-top:8px">Kriteria: beban akhir ≤ 80% kapasitas rack dan inlet ≤ 27 °C; dipilih inlet terendah.</div></div>
+<div class="card"><h2>Proyeksi kapasitas</h2>
+<label>Pertumbuhan beban IT per bulan (%, asumsi) <input type="number" id="growth" value="2" min="0.1" max="20" step="0.1"></label>
+<div id="proj" style="margin-top:8px"></div></div>
+</div>
+<div class="card"><h2>Inventaris rack</h2><div class="scroll"><table><thead><tr><th>Rack</th><th>Layanan</th><th>kW</th><th>Utilisasi</th><th>Inlet °C</th><th>Status</th></tr></thead><tbody id="rackT"></tbody></table></div></div>
+</section>
+
+<section data-v="alarm" hidden>
+<div class="card"><h2>Alarm &amp; Insiden <span class="tag">usulan modul 5</span></h2><div class="scroll"><table><thead><tr><th>Tingkat</th><th>Sumber</th><th>Kondisi</th><th>Tindakan</th><th></th></tr></thead><tbody id="alarmT"></tbody></table></div></div>
+</section>
+
+<section data-v="pue" hidden>
+<div class="tiles" id="pueKpi"></div>
+<div class="grid">
+<div class="card"><h2>Komposisi daya fasilitas (saat ini)</h2><div id="mix"></div></div>
+<div class="card"><h2>PUE 24 jam (model)</h2><div id="trend1"></div></div>
+</div>
+<div class="grid">
+<div class="card"><h2>Kalkulator PUE dari data meter</h2>
+<p class="muted">PUE = total energi fasilitas ÷ energi perangkat IT, periode sama (umumnya 12 bulan). DCiE = 1 ÷ PUE.</p>
+<p><label>Energi fasilitas (kWh) <input type="number" id="eTot" value="2600000" min="0"></label></p>
+<p><label>Energi IT (kWh) <input type="number" id="eIt" value="1700000" min="0"></label></p>
+<p><label>Target PUE <input type="number" id="eTgt" value="1.4" min="1" step="0.01"></label></p>
+<div id="calc"></div></div>
+<div class="card"><h2>Pembanding</h2>
+<table><tbody>
+<tr><td>Rata-rata industri global, survei Uptime 2026</td><td><b>1,52</b></td></tr>
+<tr><td>Rata-rata industri global, survei Uptime 2025</td><td><b>1,54</b></td></tr>
+<tr><td>Usulan batas Komdigi per kelas &amp; zona (belum berlaku, dari media)</td><td><b>1,2–1,4</b></td></tr>
+</tbody></table>
+<p class="muted">Diambil dari cuplikan hasil pencarian, dokumen asli belum diverifikasi:
+<a href="https://datacenter.uptimeinstitute.com/rs/711-RIA-145/images/UptimeInstitute.GlobalDataCenterSurvey.2026.pdf">Uptime 2026</a>,
+<a href="https://datacenter.uptimeinstitute.com/rs/711-RIA-145/images/2025.Annual.Survey.Report.pdf">Uptime 2025</a>,
+<a href="https://teknologi.bisnis.com/read/20261118/84/2022386/klasifikasi-data-center-berdasarkan-it-load-idpro-minta-batas-3-mw-dikaji">Bisnis.com 18/11/2026</a>.
+Definisi dan kategori pengukuran PUE: <a href="https://www.iso.org/standard/30134-2">ISO/IEC 30134-2:2026</a>.</p></div>
+</div>
+</section>
+</main>
+<div id="tip"></div>
+<script>
+const $=id=>document.getElementById(id);
+const VIEWS=[['ringkasan','Ringkasan'],['power','1. Power Capacity'],['cooling','2. Cooling'],['bms','3. BMS'],['itload','4. IT Load'],['alarm','5. Alarm & Insiden'],['pue','6. PUE']];
+const RC=10, ROWS='ABCD', UPS=300, GEN=500, CRAH_CAP=95;
+const ROWY=[110,210,330,430], CX=c=>190+c*88;
+const CRAH=[{x:55,y:160},{x:55,y:380},{x:945,y:160},{x:945,y:380}];
+const APPS=['Core App','Database','Storage','Virtualisasi','Analytics','Network','Backup','AI/GPU'];
+function freshRacks(){const a=[];for(let r=0;r<4;r++)for(let c=0;c<8;c++){const i=r*8+c;a.push({id:ROWS[r]+(c+1),r,c,app:APPS[(i*3+r)%8],kw:+(3.2+((i*37)%41)/10+(r===1&&c>2&&c<6?1.6:0)).toFixed(1)})}return a}
+const DEF={load:100,sup:20,amb:31,cont:true,feedA:false,leak:false,crah:[1,1,1,1],added:[],ack:[]};
+let S=JSON.parse(JSON.stringify(DEF));
+
+// Model ilustratif: rumus disederhanakan, bukan CFD.
+function sim(loadPct=S.load,amb=S.amb){
+  const racks=freshRacks();
+  S.added.forEach(a=>racks[a.i].kw+=a.kw);
+  racks.forEach(k=>k.p=k.kw*loadPct/100);
+  const it=racks.reduce((s,k)=>s+k.p,0);
+  const on=S.crah.reduce((s,v)=>s+v,0), cap=on*CRAH_CAP, ratio=cap?it/cap:9;
+  racks.forEach(k=>{
+    const x=CX(k.c),y=ROWY[k.r];
+    let w=0;CRAH.forEach((u,i)=>{if(S.crah[i])w+=1/(1+Math.hypot(u.x-x,u.y-y)/220)});
+    const reach=w/1.9, edge=(k.c===0||k.c===7)?1.25:1;
+    k.t=S.sup+(k.p/RC)*(S.cont?2.6:6.5)*edge+Math.max(0,ratio-.65)*14+Math.max(0,1-reach)*6+(on?0:15);
+  });
+  const ups=it*.05, dist=it*.02, other=9, heat=it+ups;
+  const cop=Math.max(2.5,5+.12*(S.sup-18)-.09*(amb-30));
+  const fan=on*6*Math.pow(Math.min(1.1,Math.max(.6,ratio/.7)),3)*(S.cont?1:1.2);
+  const chiller=Math.min(heat,cap||0)/cop*(S.cont?1:1.08), pump=heat*.05;
+  const cooling=chiller+fan+pump, total=it+cooling+ups+dist+other;
+  return {racks,it,on,cap,ratio,ups,dist,other,cop,fan,chiller,pump,cooling,total,pue:total/it,tmax:Math.max(...racks.map(k=>k.t)),hot:racks.filter(k=>k.t>27)};
+}
+const f=(n,d=0)=>n.toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d});
+const st=(lvl,txt)=>({0:`<span class="ok">✓ ${txt||'Normal'}</span>`,1:`<span class="wa">▲ ${txt||'Waspada'}</span>`,2:`<span class="cr">✖ ${txt||'Kritis'}</span>`})[lvl];
+const lv=(v,w,c)=>v>c?2:v>w?1:0;
+const meter=(name,v,cap,w=.8,c=1)=>`<div class="row"><span>${name}</span><span>${f(v)} / ${f(cap)} kW · ${st(lv(v/cap,w,c),f(v/cap*100)+'%')}</span></div><div class="meter"><i style="width:${Math.min(100,v/cap*100)}%"></i></div>`;
+const tile=(k,v,s='')=>`<div class="card"><div class="muted">${k}</div><div class="big">${v}</div><div class="muted">${s}</div></div>`;
+
+function alarms(m){
+  const a=[],add=(l,src,msg,act)=>a.push({l,src,msg,act,key:src+'|'+msg.replace(/[\d.,]+/g,'')});
+  if(S.feedA)add(2,'Power','Feed A padam, seluruh beban di sisi B','Verifikasi transfer, koordinasi PLN, siapkan genset');
+  if(S.feedA&&m.it>UPS)add(2,'UPS B',`Beban ${f(m.it)} kW melebihi ${UPS} kW`,'Lakukan load shedding beban non-kritis');
+  else if(m.it>UPS*.8)add(1,'UPS','Redundansi 2N tipis (IT > 80% satu sisi)','Tahan penambahan beban');
+  S.crah.forEach((v,i)=>{if(!v)add(1,'CRAH-'+(i+1),'Unit tidak beroperasi','Cek panel unit, pastikan sisa unit mencukupi')});
+  if(m.ratio>.9)add(2,'Cooling',`Beban panas ${f(m.ratio*100)}% kapasitas CRAH aktif`,'Nyalakan unit cadangan atau kurangi beban');
+  m.hot.forEach(k=>add(k.t>32?2:1,'Rack '+k.id,`Inlet ${f(k.t,1)} °C di atas 27 °C`,'Periksa blanking panel, containment, pindahkan beban'));
+  m.racks.filter(k=>k.p>RC*.9).forEach(k=>add(1,'Rack '+k.id,`Daya ${f(k.p,1)} kW di atas 90% kapasitas`,'Redistribusi beban'));
+  if(S.leak)add(2,'Leak detection','Air terdeteksi di bawah raised floor, dekat CRAH-2','Tutup valve chilled water, inspeksi lapangan');
+  return a.sort((x,y)=>y.l-x.l);
+}
+
+function tip(e,html){const t=$('tip');if(!html){t.style.display='none';return}t.innerHTML=html;t.style.display='block';t.style.left=Math.min(innerWidth-190,e.clientX+12)+'px';t.style.top=(e.clientY+12)+'px'}
+function trend(el){
+  const pts=[];for(let h=0;h<24;h++){const l=S.load*(.82+.18*Math.sin((h-8)/24*2*Math.PI)),a=S.amb-4+4*Math.sin((h-8)/24*2*Math.PI);pts.push(sim(l,a).pue)}
+  const lo=Math.floor((Math.min(...pts)-.02)*20)/20, hi=Math.ceil((Math.max(...pts)+.02)*20)/20, W=520,H=170;
+  const x=h=>40+h*(W-62)/23, y=v=>10+(hi-v)/(hi-lo)*(H-34);
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  [lo,(lo+hi)/2,hi].forEach(v=>s+=`<line x1="40" x2="${W-12}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="34" y="${y(v)+4}" text-anchor="end" font-size="11" fill="var(--ink2)">${f(v,2)}</text>`);
+  [0,6,12,18,23].forEach(h=>s+=`<text x="${x(h)}" y="${H-6}" text-anchor="middle" font-size="11" fill="var(--ink2)">${String(h).padStart(2,'0')}:00</text>`);
+  s+=`<polyline fill="none" stroke="var(--s1)" stroke-width="2" points="${pts.map((v,h)=>x(h)+','+y(v)).join(' ')}"/><circle r="4" fill="var(--s1)" cx="-9"/></svg>`;
+  el.innerHTML=s;
+  const svg=el.firstChild,dot=svg.querySelector('circle');
+  svg.onpointermove=e=>{const b=svg.getBoundingClientRect(),h=Math.max(0,Math.min(23,Math.round(((e.clientX-b.left)/b.width*W-40)/(W-62)*23)));dot.setAttribute('cx',x(h));dot.setAttribute('cy',y(pts[h]));tip(e,`${h}:00 · PUE <b>${f(pts[h],2)}</b>`)};
+  svg.onpointerleave=e=>{dot.setAttribute('cx',-9);tip()};
+}
+
+function heat(m){
+  const cv=$('heat'),g=cv.getContext('2d'),css=getComputedStyle(document.documentElement);
+  const rgb=n=>{const h=css.getPropertyValue(n).trim().replace('#','');return [0,2,4].map(i=>parseInt(h.substr(i,2),16))};
+  const C=rgb('--cold'),M=rgb('--mid'),H=rgb('--hot');
+  const color=t=>{const [a,b,p]=t<24?[C,M,Math.max(0,(t-18)/6)]:[M,H,Math.min(1,(t-24)/8)];return `rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*p))})`};
+  const src=[];m.racks.forEach(k=>src.push([CX(k.c),ROWY[k.r],k.t]));
+  CRAH.forEach((u,i)=>{if(S.crah[i])src.push([u.x,u.y,S.sup])});
+  [55,270,490].forEach(y=>{for(let c=0;c<8;c++)src.push([CX(c),y,S.sup+(y===270?1:3)+(S.cont?0:3)])});
+  for(let x=0;x<1000;x+=10)for(let y=0;y<520;y+=10){let n=0,d=0;for(const [sx,sy,t] of src){const q=(sx-x-5)**2+(sy-y-5)**2+600,w=1/(q*q);n+=t*w;d+=w}g.fillStyle=color(n/d);g.fillRect(x,y,10,10)}
+  g.textAlign='center';g.textBaseline='middle';
+  const box=(x,y,w,h,l1,l2,bad)=>{g.fillStyle=css.getPropertyValue('--surface');g.fillRect(x-w/2,y-h/2,w,h);g.strokeStyle=css.getPropertyValue(bad?'--crit':'--line');g.lineWidth=bad?3:1;g.strokeRect(x-w/2,y-h/2,w,h);g.fillStyle=css.getPropertyValue('--ink');g.font='600 14px system-ui';g.fillText(l1,x,y-9);g.font='13px system-ui';g.fillText(l2,x,y+10)};
+  m.racks.forEach(k=>box(CX(k.c),ROWY[k.r],70,44,k.id,(k.t>27?'▲ ':'')+f(k.t,1)+'°',k.t>27));
+  CRAH.forEach((u,i)=>box(u.x,u.y,76,66,'CRAH-'+(i+1),S.crah[i]?'● ON':'✖ OFF',!S.crah[i]));
+  cv.onclick=e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*1000/b.width,y=(e.clientY-b.top)*520/b.height;CRAH.forEach((u,i)=>{if(Math.abs(u.x-x)<40&&Math.abs(u.y-y)<35){S.crah[i]^=1;render()}})};
+  cv.onpointermove=e=>{const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*1000/b.width,y=(e.clientY-b.top)*520/b.height,k=m.racks.find(k=>Math.abs(CX(k.c)-x)<35&&Math.abs(ROWY[k.r]-y)<22);tip(e,k&&`<b>Rack ${k.id}</b> · ${k.app}<br>${f(k.p,1)} kW · inlet ${f(k.t,1)} °C`)};
+  cv.onpointerleave=()=>tip();
+}
+
+function render(){
+  for(const id of ['load','sup','amb']){$(id).value=S[id]}
+  for(const id of ['cont','feedA','leak'])$(id).checked=S[id];
+  $('loadO').textContent=S.load+'%';$('supO').textContent=S.sup+'°C';$('ambO').textContent=S.amb+'°C';
+  const v=VIEWS.some(x=>x[0]===location.hash.slice(1))?location.hash.slice(1):'ringkasan';
+  $('nav').innerHTML=VIEWS.map(([k,n])=>`<a href="#${k}" class="${k===v?'on':''}">${n}</a>`).join('');
+  document.querySelectorAll('section').forEach(s=>s.hidden=s.dataset.v!==v);
+  const m=sim(),al=alarms(m),open=al.filter(a=>!S.ack.includes(a.key));
+  if(v==='ringkasan'){
+    $('kpi').innerHTML=tile('PUE',f(m.pue,2),'DCiE '+f(100/m.pue)+'%')+tile('Beban IT',f(m.it)+' kW',f(m.it/(32*RC)*100)+'% kapasitas rack')+tile('Total fasilitas',f(m.total)+' kW')+tile('Inlet tertinggi',f(m.tmax,1)+' °C',st(lv(m.tmax,27,32)))+tile('Alarm terbuka',open.length,open.filter(a=>a.l===2).length+' kritis');
+    $('topAlarm').innerHTML=open.length?'<table>'+open.slice(0,6).map(a=>`<tr><td>${st(a.l)}</td><td>${a.src}</td><td>${a.msg}</td></tr>`).join('')+'</table>':st(0,'Tidak ada alarm');
+    trend($('trend0'));
+  }
+  if(v==='power'){
+    const a=S.feedA?0:m.total/2,b=S.feedA?m.total:m.total/2,ua=S.feedA?0:m.it/2,ub=S.feedA?m.it:m.it/2;
+    $('chain').innerHTML=`<div class="card"><h2>Sumber &amp; trafo</h2>${meter('PLN Feed A → Trafo A',a,630)}${meter('PLN Feed B → Trafo B',b,630)}${meter('Genset (standby, jika kedua feed padam)',m.total,GEN)}</div>
+    <div class="card"><h2>UPS (2N)</h2>${meter('UPS A',ua,UPS)}${meter('UPS B',ub,UPS)}<div>Uji N-1: satu UPS menanggung ${f(m.it)} kW → ${st(lv(m.it/UPS,.8,1),m.it>UPS?'Gagal':m.it>UPS*.8?'Lolos, margin tipis':'Lolos')}</div></div>
+    <div class="card"><h2>PDU per baris</h2>${[0,1,2,3].map(r=>meter('PDU baris '+ROWS[r],m.racks.filter(k=>k.r===r).reduce((s,k)=>s+k.p,0),70)).join('')}</div>`;
+    $('pgrid').innerHTML=[0,1,2,3].map(r=>`<div><b>${ROWS[r]}</b></div>`+m.racks.filter(k=>k.r===r).map(k=>`<div class="cell"><b>${f(k.p,1)}</b><span class="${['ok','wa','cr'][lv(k.p/RC,.8,.9)]}">${['✓','▲','✖'][lv(k.p/RC,.8,.9)]} ${f(k.p/RC*100)}%</span><s style="width:${Math.min(100,k.p/RC*100)}%"></s></div>`).join('')).join('');
+  }
+  if(v==='cooling'){
+    heat(m);
+    $('coolKpi').innerHTML=tile('CRAH aktif',m.on+' / 4',f(m.cap)+' kW kapasitas')+tile('Pemakaian kapasitas',m.on?f(m.ratio*100)+'%':'—',st(lv(m.ratio,.75,.9)))+tile('Daya pendinginan',f(m.cooling)+' kW',`chiller ${f(m.chiller)} · fan ${f(m.fan)} · pompa ${f(m.pump)}`)+tile('COP chiller (model)',f(m.cop,2))+tile('Rack > 27 °C',m.hot.length,m.hot.map(k=>k.id).join(', ')||'tidak ada');
+  }
+  if(v==='bms'){
+    const rows=[...S.crah.map((on,i)=>['HVAC','CRAH-'+(i+1),on?'Run':'Stop',on?0:1,`<button data-crah="${i}">${on?'Matikan':'Nyalakan'}</button>`]),
+      ['HVAC','Supply air setpoint',f(S.sup,1)+' °C',0,'<button data-sp="-0.5">−0,5</button> <button data-sp="0.5">+0,5</button>'],
+      ['HVAC','Chiller plant',f(m.chiller)+' kW',lv(m.ratio,.75,.9),''],
+      ['Listrik','Incoming Feed A',S.feedA?'0 V':'400 V',S.feedA?2:0,''],
+      ['Listrik','Genset',S.feedA?'Standby siaga':'Standby',0,''],
+      ['Lingkungan','Inlet rack maksimum',f(m.tmax,1)+' °C',lv(m.tmax,27,32),''],
+      ['Lingkungan','Kelembapan relatif (statis)','52 %RH',0,''],
+      ['Air','Sensor kebocoran',S.leak?'Basah':'Kering',S.leak?2:0,''],
+      ['Kebakaran','VESDA / FM-200 (statis)','Siap',0,''],
+      ['Keamanan','Pintu data hall (statis)','Terkunci',0,'']];
+    $('bmsT').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${st(r[3])}</td><td>${r[4]}</td></tr>`).join('');
+  }
+  if(v==='itload'){
+    $('rackT').innerHTML=m.racks.slice().sort((a,b)=>b.p-a.p).map(k=>`<tr><td>${k.id}</td><td>${k.app}</td><td>${f(k.p,1)}</td><td>${f(k.p/RC*100)}%</td><td>${f(k.t,1)}</td><td>${st(Math.max(lv(k.p/RC,.8,.9),lv(k.t,27,32)))}</td></tr>`).join('');
+    const g=+$('growth').value/100,mo=c=>m.it>=c?'sudah terlampaui':g>0?f(Math.log(c/m.it)/Math.log(1+g))+' bulan':'—';
+    $('proj').innerHTML=`<table><tr><td>Batas 80% UPS (${f(UPS*.8)} kW)</td><td>${mo(UPS*.8)}</td></tr><tr><td>Kapasitas UPS 2N (${UPS} kW)</td><td>${mo(UPS)}</td></tr><tr><td>80% kapasitas rack (${f(32*RC*.8)} kW)</td><td>${mo(32*RC*.8)}</td></tr></table>`;
+  }
+  if(v==='alarm')$('alarmT').innerHTML=al.length?al.map(a=>`<tr><td>${st(a.l)}</td><td>${a.src}</td><td>${a.msg}</td><td>${a.act}</td><td>${S.ack.includes(a.key)?'Diakui':`<button data-ack="${a.key}">Akui</button>`}</td></tr>`).join(''):`<tr><td colspan="5">${st(0,'Tidak ada alarm')}</td></tr>`;
+  if(v==='pue'){
+    $('pueKpi').innerHTML=tile('PUE saat ini',f(m.pue,2))+tile('DCiE',f(100/m.pue,1)+'%')+tile('Overhead non-IT',f(m.total-m.it)+' kW')+tile('Energi setahun jika konstan',f(m.total*8760/1000)+' MWh');
+    const p=[['Perangkat IT',m.it,'--s1'],['Pendinginan',m.cooling,'--s2'],['Rugi UPS & distribusi',m.ups+m.dist,'--s3'],['Lampu & lainnya',m.other,'--s4']];
+    $('mix').innerHTML=`<div class="stack">${p.map(x=>`<i style="flex:${x[1]};background:var(${x[2]})" title="${x[0]}: ${f(x[1])} kW"></i>`).join('')}</div><table>${p.map(x=>`<tr><td><span class="dot" style="background:var(${x[2]})"></span>${x[0]}</td><td>${f(x[1])} kW</td><td>${f(x[1]/m.total*100,1)}%</td></tr>`).join('')}</table>`;
+    trend($('trend1'));calc();
+  }
+}
+function calc(){
+  const t=+$('eTot').value,i=+$('eIt').value,g=+$('eTgt').value;
+  if(!(i>0)||t<i){$('calc').innerHTML=st(2,'Energi IT harus > 0 dan ≤ energi fasilitas');return}
+  const p=t/i,save=Math.max(0,t-i*g);
+  $('calc').innerHTML=`<div class="big">PUE ${f(p,2)}</div><div>DCiE ${f(100/p,1)}% · ${p<=g?st(0,'Memenuhi target'):st(1,'Di atas target; potensi hemat '+f(save)+' kWh')}</div>`;
+}
+$('load').oninput=e=>{S.load=+e.target.value;render()};
+$('sup').oninput=e=>{S.sup=+e.target.value;render()};
+$('amb').oninput=e=>{S.amb=+e.target.value;render()};
+for(const id of ['cont','feedA','leak'])$(id).onchange=e=>{S[id]=e.target.checked;render()};
+$('reset').onclick=()=>{S=JSON.parse(JSON.stringify(DEF));render()};
+['eTot','eIt','eTgt'].forEach(id=>$(id).oninput=calc);
+$('growth').oninput=render;
+$('place').onclick=()=>{
+  const kw=+$('newKw').value,m=sim();
+  if(!(kw>0))return;
+  const c=m.racks.map((k,i)=>({k,i})).filter(o=>o.k.p+kw<=RC*.8&&o.k.t<=27).sort((a,b)=>a.k.t-b.k.t)[0];
+  if(!c){$('placeOut').innerHTML=st(2,'Tidak ada rack yang memenuhi kriteria');return}
+  S.added.push({i:c.i,kw:kw*100/S.load});render();
+  $('placeOut').innerHTML=st(0,`${f(kw,1)} kW ditempatkan di rack ${c.k.id}; inlet sekarang ${f(sim().racks[c.i].t,1)} °C`);
+};
+document.addEventListener('click',e=>{
+  const d=e.target.dataset;
+  if(d.crah!==undefined){S.crah[+d.crah]^=1;render()}
+  if(d.sp){S.sup=Math.max(16,Math.min(26,S.sup+ +d.sp));render()}
+  if(d.ack){S.ack.push(d.ack);render()}
+});
+addEventListener('hashchange',render);
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',render);
+new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+const FIELDS=['eTot','eIt','eTgt','newKw','growth'];
+window.claude?.hot?.snapshot(()=>({S,F:FIELDS.map(i=>$(i).value)}));
+function start(d){if(d&&d.S){S={...S,...d.S};d.F&&d.F.forEach((v,i)=>$(FIELDS[i]).value=v)}render()}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
